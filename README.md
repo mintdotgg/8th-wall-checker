@@ -26,7 +26,7 @@ npx playwright install chromium
 node check.mjs https://your-page.com/ar
 ```
 
-You can give it several addresses at once, and `--json` prints everything it found, for example for a list of client projects. It opens each page once, with a test picture as the camera. It saves nothing and sends nothing anywhere.
+You can give it several addresses at once. `--files` lists every file that stops, and `--json` prints everything it found, for example for a list of client projects. It opens each page once, with a test picture as the camera. It saves nothing and sends nothing anywhere.
 
 ## What stops after February 28, 2027
 

@@ -1,6 +1,6 @@
 {
   "name": "8th-wall-checker",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Opens a web AR page the way a phone would and says what stops when 8th Wall switches off after February 28, 2027, and whether the project can be moved.",
   "type": "module",
   "bin": { "8th-wall-checker": "check.mjs" },

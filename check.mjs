@@ -3,7 +3,7 @@
 // February 28, 2027, and whether the project can be moved to your own server.
 // The camera is a test picture, nothing is saved, and nothing is sent anywhere.
 //
-//   node check.mjs https://example.8thwall.app/project/ [more addresses] [--json]
+//   node check.mjs https://example.8thwall.app/project/ [more addresses] [--files] [--json]
 
 import { ends, featuresOf, isNianticCloud, LAST_DAY, verdictOf } from "./facts.mjs";
 
@@ -74,7 +74,7 @@ async function look(browser, address) {
   const context = await browser.newContext(PHONE);
   await context.addInitScript(phoneInPage);
   const page = await context.newPage();
-  const files = new Map(); // host -> { count, bytes }
+  const files = new Map(); // host -> { count, bytes, files: [addresses that stop] }
   const failed = new Set();
   const source = [];
   const waiting = [];
@@ -86,9 +86,10 @@ async function look(browser, address) {
     const url = URL.parse(response.url());
     const request = response.request();
     if (!url || !url.protocol.startsWith("http") || request.serviceWorker()) return;
-    const entry = files.get(url.host) ?? { count: 0, bytes: 0 };
+    const entry = files.get(url.host) ?? { count: 0, bytes: 0, files: new Set() };
     entry.count += 1;
     entry.bytes += Number(response.headers()["content-length"] ?? 0);
+    if (ends(url.host)) entry.files.add(url.origin + url.pathname);
     files.set(url.host, entry);
     if (response.status() >= 400) failed.add(`${response.status()} ${url.host}${url.pathname.slice(0, 70)}`);
     if (request.frame() !== page.mainFrame()) return; // a project in a frame has an address of its own
@@ -141,7 +142,7 @@ async function look(browser, address) {
     ...seen.targets,
   ])];
   const features = featuresOf(text, { used: seen.used, targets, hosts: [...files.keys()] });
-  const ending = [...files].filter(([host]) => ends(host)).map(([host, entry]) => ({ host, ...entry })).sort((a, b) => b.count - a.count);
+  const ending = [...files].filter(([host]) => ends(host)).map(([host, entry]) => ({ host, ...entry, files: [...entry.files].sort() })).sort((a, b) => b.count - a.count);
   const hosted = !!(meta.workspace || meta.project || ends(at.host));
   const facts = {
     address,
@@ -170,7 +171,7 @@ async function look(browser, address) {
   return facts;
 }
 
-function print(facts) {
+function print(facts, withFiles) {
   const line = (label, value) => value && console.log(`  ${label.padEnd(18)}${value}`);
   const { features } = facts;
   const names = facts.targets.slice(0, 8).join(", ") + (facts.targets.length > 8 ? ` and ${facts.targets.length - 8} more` : "");
@@ -197,12 +198,17 @@ function print(facts) {
     line("Broken already", facts.failed.slice(0, 5).join("; "));
   }
   line("VERDICT", facts.verdict.text);
+  if (withFiles && facts.ending.length > 0) {
+    console.log("\n  Files that stop:");
+    for (const { files } of facts.ending) for (const file of files) console.log(`    ${file}`);
+  }
 }
 
 const addresses = process.argv.slice(2).filter(word => !word.startsWith("--"));
 const json = process.argv.includes("--json");
+const withFiles = process.argv.includes("--files");
 if (addresses.length === 0) {
-  console.log(`Usage: node check.mjs <address> [more addresses] [--json]\nSays what a page takes from 8th Wall and what stops after ${LAST_DAY}.`);
+  console.log(`Usage: node check.mjs <address> [more addresses] [--files] [--json]\nSays what a page takes from 8th Wall and what stops after ${LAST_DAY}.`);
   process.exit(1);
 }
 const all = [];
@@ -215,7 +221,7 @@ for (const word of addresses) {
     browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: FLAGS });
     const facts = await Promise.race([look(browser, address), late]);
     all.push(facts);
-    if (!json) print(facts);
+    if (!json) print(facts, withFiles);
   } catch (error) {
     all.push({ address, error: error.message.split("\n")[0] });
     if (!json) console.log(`\n${address}\n  could not be checked: ${error.message.split("\n")[0]}`);
